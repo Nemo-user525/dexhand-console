@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#102e2b"><meta name="description" content="拖动三维手模型、调节舵机、编排手势，通过 USB 连接你的灵巧手。">
+  <title>DEXHAND · 灵巧手控制台</title><link rel="icon" href="./favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="./style.css">
+</head>
+<body>
+<svg class="sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs>
+  <symbol id="i-hand" viewBox="0 0 24 24"><path d="M7 13V6a1.5 1.5 0 0 1 3 0v5-7a1.5 1.5 0 0 1 3 0v7-6a1.5 1.5 0 0 1 3 0v7-4a1.5 1.5 0 0 1 3 0v8c0 4-2.5 6-6 6-2 0-3.5-.8-4.8-2.5L4 14a1.7 1.7 0 0 1 2.5-2.2L9 14"/></symbol>
+  <symbol id="i-usb" viewBox="0 0 24 24"><path d="M12 20V4m-3 3 3-3 3 3M12 15l6-5V7M12 17l-6-5V9"/><circle cx="12" cy="21" r="1"/><circle cx="6" cy="7" r="2"/><path d="M16 3h4v4h-4z"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="m9 5 11 7-11 7z"/></symbol>
+  <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 7h4m4 0h8M4 17h8m4 0h4"/><circle cx="10" cy="7" r="2"/><circle cx="14" cy="17" r="2"/></symbol>
+  <symbol id="i-sequence" viewBox="0 0 24 24"><path d="M5 4v16M11 6h9M11 12h6m-6 6h9"/><circle cx="5" cy="6" r="2"/><circle cx="5" cy="12" r="2"/><circle cx="5" cy="18" r="2"/></symbol>
+  <symbol id="i-settings" viewBox="0 0 24 24"><path d="m9 3-.5 3-2 1L4 6 2 10l2.5 2v2L2 16l2 4 2.5-1 2 1 .5 2h5l.5-2 2-1 2.5 1 2-4-2.5-2v-2l2.5-2-2-4-2.5 1-2-1L14 3z"/><circle cx="11.5" cy="12.5" r="3"/></symbol>
+  <symbol id="i-book" viewBox="0 0 24 24"><path d="M3 4h7l2 2 2-2h7v15h-7l-2 2-2-2H3zM12 6v15"/></symbol>
+  <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></symbol>
+  <symbol id="i-reset" viewBox="0 0 24 24"><path d="M3 10a9 9 0 1 1 2 8M3 4v6h6"/></symbol>
+  <symbol id="i-save" viewBox="0 0 24 24"><path d="M4 3h13l4 4v14H3V3zM7 3v7h10V3M7 21v-7h10v7"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4 12h15m-6-6 6 6-6 6"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v6h16v-6"/></symbol>
+  <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V4m-5 5 5-5 5 5M4 15v6h16v-6"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/></symbol>
+  <symbol id="i-orbit" viewBox="0 0 24 24"><ellipse cx="12" cy="12" rx="10" ry="4" transform="rotate(-35 12 12)"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol>
+</defs></svg>
+<aside class="rail" aria-label="主导航">
+  <a class="brand-mark" href="#control" aria-label="DEXHAND 首页"><svg><use href="#i-hand"/></svg></a>
+  <nav><button class="rail-btn active" data-panel="control" title="实时控制" aria-label="实时控制"><svg><use href="#i-sliders"/></svg></button><button class="rail-btn" data-panel="sequence" title="动作编排" aria-label="动作编排"><svg><use href="#i-sequence"/></svg></button><button class="rail-btn" data-panel="mapping" title="接口映射" aria-label="接口映射"><svg><use href="#i-settings"/></svg></button></nav>
+  <div class="rail-bottom"><button class="rail-btn" data-panel="guide" title="接入说明" aria-label="接入说明"><svg><use href="#i-book"/></svg></button><span class="rail-version">v0.1</span></div>
+</aside>
+<div class="app-shell">
+  <header class="topbar"><div class="wordmark">DEXHAND <span>灵巧手控制台</span></div><div class="top-actions"><span class="connection-state"><i class="status-dot"></i><span id="connection-label">模拟模式</span></span><button id="connect" class="btn primary"><svg><use href="#i-usb"/></svg><span>连接 USB 设备</span></button></div></header>
+  <main>
+    <div class="workspace-heading"><div><h1>让每一个动作，触手可及。</h1><p>从屏幕上的姿态，到指尖的真实运动。</p></div><button id="stop" class="btn danger"><svg><use href="#i-stop"/></svg>停止所有动作 <kbd>Esc</kbd></button></div>
+    <div class="workspace-nav"><nav class="tabs" aria-label="工作区"><button class="tab active" data-panel="control">实时控制</button><button class="tab" data-panel="sequence">动作编排</button><button class="tab" data-panel="mapping">接口映射</button><button class="tab" data-panel="guide">接入说明</button></nav><span class="workspace-meta"><span id="channel-count">6</span> 个可配置通道<span class="divider"></span>右手</span></div>
+    <div class="notice" id="mode-notice"><span class="notice-dot"></span><span id="notice-text">当前为模拟模式。可以直接拖动模型、调节滑条，或试试下方的手势。</span><button data-panel="guide">了解硬件接入 <svg><use href="#i-arrow"/></svg></button></div>
+    <section class="panel active" id="panel-control" aria-label="实时控制">
+      <div class="control-grid">
+        <section class="model-section" aria-label="手部模型">
+          <div class="viewport" id="viewport"><div class="viewport-head"><span class="model-tag"><span class="tiny-square"></span>通用机械手 <span>/ 示意模型</span></span><button id="wireframe" class="btn icon-btn" title="切换结构线框" aria-label="切换结构线框" aria-pressed="false"><svg><use href="#i-orbit"/></svg></button></div><div class="viewport-label"><span class="live-square"></span><span id="model-selection">食指</span><span id="model-value">0%</span></div><div class="viewport-bottom"><div class="view-switch" aria-label="模型视角"><button class="active" data-view="perspective">透视</button><button data-view="front">正面</button><button data-view="side">侧面</button></div><button id="reset-camera" class="btn icon-btn" title="重置视角" aria-label="重置视角"><svg><use href="#i-reset"/></svg></button></div><div class="axis" aria-hidden="true"><span>Y</span><b>└</b><span>X</span></div><div id="model-fallback" hidden>三维视图未能加载。右侧滑条和手势仍可正常使用。</div></div>
+          <div class="model-hint"><svg><use href="#i-hand"/></svg><span>上下拖动手指控制弯曲</span><span class="hint-dot">·</span><span>拖动空白旋转，滚轮缩放</span><span class="hint-right">0 伸直 <span>—</span> 100 弯曲</span></div>
+          <section class="gesture-section"><div class="section-heading"><h2>手势库 <span>一键呈现，随时复现</span></h2><button id="save-pose" class="text-btn"><svg><use href="#i-plus"/></svg>保存当前姿态</button></div><div class="gesture-list" id="gestures"></div><div id="custom-gestures" class="custom-gestures"></div></section>
+        </section>
+        <section class="joint-section" aria-labelledby="joint-title"><div class="joint-heading"><div><h2 id="joint-title">关节控制</h2><p>每一次微调，都实时同步至模型。</p></div><button id="reset-pose" class="btn icon-btn" title="全部伸直" aria-label="全部伸直"><svg><use href="#i-reset"/></svg></button></div><div class="finger-filter" id="finger-filter"></div><div class="sliders" id="sliders"></div><div class="joint-bottom"><label class="duration-label" for="duration"><span>动作过渡</span><span><output id="duration-value">800</output> <small>ms</small></span></label><input type="range" id="duration" min="200" max="3000" step="100" value="800"><div class="range-labels"><span>更快</span><span>更柔和</span></div><div class="output-row"><div><strong>同步到真实设备</strong><span id="output-description">连接 USB 后可启用</span></div><button id="arm" class="switch" role="switch" aria-checked="false" aria-label="启用真实设备输出" disabled><span></span></button></div></div></section>
+      </div>
+    </section>
+    <section class="panel" id="panel-sequence" aria-label="动作编排" hidden><div class="editor-heading"><div><h2>把姿态，连成动作。</h2><p>调整手指后记录关键帧，设置过渡时间，再一键播放。记录只保存在当前浏览器。</p></div><button id="record-frame" class="btn primary"><svg><use href="#i-plus"/></svg>记录当前姿态</button></div><div class="sequence-toolbar"><label>动作名称 <input id="sequence-name" value="我的手势演示" maxlength="40"></label><div><button id="import-sequence" class="btn"><svg><use href="#i-upload"/></svg>导入</button><button id="export-sequence" class="btn"><svg><use href="#i-download"/></svg>导出 JSON</button></div></div><div id="sequence-frames"></div><div class="sequence-footer"><label class="check-label"><input type="checkbox" id="loop">循环播放</label><span id="play-progress">等待播放</span><button id="play-sequence" class="btn primary"><svg><use href="#i-play"/></svg>播放动作</button></div><p class="subtle">提示：手势库可直接应用姿态。切回实时控制微调后，再记录为新的关键帧。</p></section>
+    <section class="panel" id="panel-mapping" aria-label="接口映射" hidden><div class="editor-heading"><div><h2>你的接口，你来定义。</h2><p>先配置手指与舵机的对应关系。端口备注用于记录接线，实际引脚由主控驱动决定。</p></div><button id="save-mapping" class="btn primary"><svg><use href="#i-check"/></svg>保存映射</button></div><div class="mapping-note">初始 6 通道仅为示例。位置范围为驱动归一化百分比，接入前请根据机构行程校准。</div><div class="table-scroll"><table class="mapping-table"><caption class="sr-only">舵机通道配置</caption><thead><tr><th>手指</th><th>控制关节</th><th>舵机 ID</th><th>接口备注</th><th>最小 %</th><th>最大 %</th><th>反向</th><th><span class="sr-only">操作</span></th></tr></thead><tbody id="mapping-body"></tbody></table></div><div class="mapping-actions"><button id="add-channel" class="btn"><svg><use href="#i-plus"/></svg>添加通道</button><div><button id="import-mapping" class="btn">导入配置</button><button id="export-mapping" class="btn">导出配置</button></div></div><p id="mapping-error" class="error-text" role="alert"></p><p class="subtle">整指弯曲会联动三个指节；独立控制请改为根关节、中关节、末关节。修改映射会清空旧动作，避免通道错配。</p></section>
+    <section class="panel" id="panel-guide" aria-label="接入说明" hidden><div class="editor-heading"><div><h2>从虚拟，连接到真实。</h2><p>网页已预留 USB CDC 通信。确定主控与舵机接口后，即可完成芯片驱动适配。</p></div><svg class="guide-usb"><use href="#i-usb"/></svg></div><div class="connection-diagram"><div><svg><use href="#i-sliders"/></svg><strong>电脑浏览器</strong><span>Chrome / Edge · Web Serial</span></div><svg class="diagram-arrow"><use href="#i-arrow"/></svg><div><svg><use href="#i-usb"/></svg><strong>USB Type‑C</strong><span>数据线 · USB Device CDC</span></div><svg class="diagram-arrow"><use href="#i-arrow"/></svg><div><svg><use href="#i-hand"/></svg><strong>主控与灵巧手</strong><span>协议核心 → 舵机驱动</span></div></div><div class="guide-columns"><article><h3>接入步骤</h3><ol><li>在主控工程启用原生 USB Device CDC，并接入随附的 C99 通信核心。</li><li>实现舵机位置、停止与时钟回调；舵机独立供电方式按硬件设计确定。</li><li>用支持数据传输的 Type‑C 线连接电脑，在桌面 Chrome / Edge 打开本页。</li><li>点击「连接 USB 设备」，选择端口；协议握手成功后校准映射，再启用输出。</li></ol></article><article><h3>当前版本</h3><p>通用右手是运动学示意，尚未绑定你的 CAD 或真实关节角度。0–100 表示归一化行程，不代表角度。</p><p>主控型号、USB 引脚、舵机协议和各关节实际行程待提供。未连接时，网页仅更新模拟姿态；接收主控状态后才显示设备位置。</p><p>「停止所有动作」会停止动画，并向已连接主控发送停止指令。硬件应实现独立看门狗；网页按钮不能替代实体急停。</p><a href="https://github.com/linker-bot/linkerhand-cpp-sdk" target="_blank" rel="noreferrer">交互参考：LinkerHand 官方网页示教器 <span aria-hidden="true">↗</span></a></article></div><details class="protocol-details"><summary>查看通信协议示例</summary><p>UTF‑8 JSON，每行一个对象，以 LF 结尾。先握手，再启用输出。值域为 0–1000。</p><pre>{"type":"hello","protocol":"dexhand","version":1,"seq":1}
+{"type":"arm","enabled":true,"seq":2}
+{"type":"pose","values":[[1,500],[2,200]],"duration":800,"seq":3}
+{"type":"stop","seq":4}</pre><p>固件目录：firmware/usb_device。完整协议与移植方式见项目 README。</p></details></section>
+    <footer class="statusbar"><div><span class="status-dot" id="footer-dot"></span><span id="footer-status">模拟就绪</span><span class="divider"></span><span>USB CDC / 115200 bps</span></div><button id="toggle-log" class="text-btn" aria-expanded="false">通信日志 <span id="tx-count">TX 0 · RX 0</span></button></footer><div id="log-panel" hidden><div class="log-head"><strong>通信日志</strong><button id="clear-log" class="text-btn">清空</button></div><pre id="log-content">等待连接设备…</pre></div>
+  </main>
+</div><div id="toast" role="status" aria-live="polite"></div><input type="file" id="file-picker" accept="application/json,.json" hidden>
+<script type="module" src="./js/app.js"></script>
+</body></html>

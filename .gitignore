@@ -1,0 +1,8 @@
+node_modules/
+external/
+tests/*.exe
+qa/
+*.tar.gz
+.sites-local/
+.sites-build/
+.openai/*.local.json
