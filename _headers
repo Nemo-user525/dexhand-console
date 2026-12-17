@@ -1,0 +1,9 @@
+/*
+  Permissions-Policy: serial=(self)
+  X-Content-Type-Options: nosniff
+
+/*.html
+  Cache-Control: no-cache
+
+/js/*
+  Cache-Control: no-cache
