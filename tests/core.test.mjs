@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   DEFAULT_MAPPING,validateMapping,toWire,fromWire,emptyPose,
   toDisplayPercent,fromDisplayPercent,gesturePose,buildPresetTask,
-  PRESET_TASKS,validateSequence,LineDecoder
+  PRESET_TASKS,validateSequence,validateRecords,LineDecoder
 } from '../dist/js/core.js';
 
 test('mapping applies calibrated travel and inversion in both directions',()=>{
@@ -73,6 +73,18 @@ test('sequence imports must match the active channel map exactly',()=>{
     {pose:{...pose,extra:0},duration:800},
     {pose:{...pose,'thumb-turn':NaN},duration:800}
   ]) assert.throws(()=>validateSequence({frames:[f]},DEFAULT_MAPPING));
+});
+
+test('saved pose records validate and preserve all 16 tendon channels',()=>{
+  const p={...emptyPose(DEFAULT_MAPPING),'index-move':80,'index-curl2':65};
+  const recs=validateRecords([{name:'食指右摆30%碰中指',pose:p,createdAt:'2026-12-17 11:18:00'}],DEFAULT_MAPPING);
+  assert.equal(recs.length,1);
+  assert.equal(recs[0].name,'食指右摆30%碰中指');
+  assert.equal(toDisplayPercent('move',recs[0].pose['index-move']),30);
+  assert.equal(recs[0].pose['index-curl2'],65);
+  assert.equal(recs[0].pose['thumb-move'],50);
+  assert.throws(()=>validateRecords('bad',DEFAULT_MAPPING));
+  assert.throws(()=>validateRecords([{name:'bad',pose:{unknown:1}}],DEFAULT_MAPPING));
 });
 
 test('CDC decoder tolerates fragmented/multiple lines and recovers after malformed/oversized lines',()=>{

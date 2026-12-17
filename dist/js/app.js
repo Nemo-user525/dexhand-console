@@ -2,7 +2,7 @@ import {
   FINGERS,NAMES,JOINTS,DEFAULT_MAPPING,PRESET_TASKS,
   clamp,isCenteredJoint,toDisplayPercent,fromDisplayPercent,
   isLegacyPlaceholderMapping,validateMapping,toWire,fromWire,
-  emptyPose,gesturePose,buildPresetTask,validateSequence
+  emptyPose,gesturePose,buildPresetTask,validateSequence,validateRecords
 } from './core.js';
 import {USBTransport} from './transport.js';
 
@@ -26,7 +26,24 @@ let mapping;
 }
 
 let pose=emptyPose(mapping),actual={},selected='index',filter='all',duration=700,activeGesture='',activeTask='',playToken=0,playing=false,running=false,model,draft=structuredClone(mapping),tx=0,rx=0,logs=[],dirty=false,sending=false,pendingDuration=700;
-let custom=load('custom',[]);if(!Array.isArray(custom))custom=[];custom=custom.filter(c=>{try{validateSequence({frames:[{pose:c.pose,duration:800}]},mapping);return typeof c.name==='string';}catch{return false;}}).slice(0,20);
+
+let records=[];
+{
+  const storedRecs=load('records',null);
+  if(Array.isArray(storedRecs)){
+    try{records=validateRecords(storedRecs,mapping);}catch{records=[];}
+  } else {
+    /* Migrate any legacy saved custom poses into Page 2 records */
+    const legacyCustom=load('custom',[]);
+    if(Array.isArray(legacyCustom) && legacyCustom.length){
+      try{
+        records=validateRecords(legacyCustom.map((c,i)=>({id:`legacy-${i}`,name:c.name||`姿态 ${i+1}`,note:'',createdAt:'',pose:c.pose})),mapping);
+        save('records',records);
+      }catch{records=[];}
+    }
+  }
+}
+
 let sequence;
 try{sequence=validateSequence(load('sequence',buildPresetTask(mapping,'count-1-9-0')),mapping);}
 catch{sequence=buildPresetTask(mapping,'count-1-9-0');}
@@ -50,7 +67,23 @@ const gestures=[
 function toast(message,error=false){const t=$('#toast');t.textContent=message;t.classList.toggle('error',error);t.classList.add('show');clearTimeout(toast.timer);toast.timer=setTimeout(()=>t.classList.remove('show'),error?6500:3200);}
 function log(direction,message){logs.push(`${new Date().toLocaleTimeString('zh-CN',{hour12:false})} ${direction} ${typeof message==='string'?message:JSON.stringify(message)}`);logs=logs.slice(-100);$('#log-content').textContent=logs.join('\n');$('#tx-count').textContent=`TX ${tx} · RX ${rx}`;}
 function persistSequence(){save('sequence',sequence);}
-function switchPanel(name){if(!['control','sequence','mapping','guide'].includes(name))return;$$('.panel').forEach(p=>{p.hidden=p.id!==`panel-${name}`;p.classList.toggle('active',!p.hidden);});$$('[data-panel]').forEach(b=>{b.classList.toggle('active',b.dataset.panel===name);if(b.classList.contains('tab'))b.setAttribute('aria-current',b.dataset.panel===name?'page':'false');});if(name==='mapping'){draft=structuredClone(mapping);renderMapping();}if(name==='sequence')renderSequence();history.replaceState(null,'',`#${name}`);}
+function persistRecords(){save('records',records);updateRecordCounts();}
+
+function updateRecordCounts(){
+  const n=records.length;
+  if($('#record-count-badge')) $('#record-count-badge').textContent=String(n);
+  if($('#record-count-inline')) $('#record-count-inline').textContent=String(n);
+}
+
+function switchPanel(name){
+  if(!['control','records','sequence','mapping','guide'].includes(name))return;
+  $$('.panel').forEach(p=>{p.hidden=p.id!==`panel-${name}`;p.classList.toggle('active',!p.hidden);});
+  $$('[data-panel]').forEach(b=>{b.classList.toggle('active',b.dataset.panel===name);if(b.classList.contains('tab'))b.setAttribute('aria-current',b.dataset.panel===name?'page':'false');});
+  if(name==='records')renderRecords();
+  if(name==='mapping'){draft=structuredClone(mapping);renderMapping();}
+  if(name==='sequence')renderSequence();
+  history.replaceState(null,'',`#${name}`);
+}
 
 function fingerSummary(finger){
   const ms=mapping.filter(m=>m.finger===finger&&m.joint!=='move'&&m.joint!=='turn'&&m.joint!=='opposition');
@@ -168,7 +201,6 @@ function renderGestures(){
   $('#gestures').innerHTML=gestures.map(([id,name],i)=>`<button class="gesture" data-gesture="${id}" aria-label="运行${name}手势"><span class="gesture-key">${i<9?i+1:''}</span>${miniHand(id)}<span>${name}</span></button>`).join('');
   $$('[data-gesture]').forEach(b=>b.onclick=()=>runGesture(b.dataset.gesture));
   renderTasks();
-  renderCustom();
 }
 
 function renderTasks(){
@@ -192,10 +224,102 @@ function highlightTasks(){
   if(badge) badge.textContent=playing?($('#play-progress').textContent||'任务运行中'):(running?'点击即可直接执行任务':'已暂停 · 点击右上角「开始」后可运行');
 }
 
-function renderCustom(){
-  $('#custom-gestures').innerHTML=custom.map((c,i)=>`<span class="custom-pose"><button data-custom="${i}" title="运行保存的姿态">${esc(c.name)}</button><button data-delete-custom="${i}" aria-label="删除${esc(c.name)}">${icon('trash')}</button></span>`).join('');
-  $$('[data-custom]').forEach(b=>b.onclick=()=>{if(!requireRunning())return;cancelPlayback();activeGesture='';highlightGesture();void animateTo(custom[Number(b.dataset.custom)].pose,duration,playToken);});
-  $$('[data-delete-custom]').forEach(b=>b.onclick=()=>{custom.splice(Number(b.dataset.deleteCustom),1);save('custom',custom);renderCustom();});
+function saveCurrentRecord(){
+  if(records.length>=200){toast('最多保存 200 条姿态记录，请先清理或导出备份',true);return;}
+  const noteInput=$('#save-record-note');
+  const noteText=(noteInput?.value||'').trim();
+  const nowStr=new Date().toLocaleString('zh-CN',{hour12:false});
+  const name=noteText || `姿态记录 ${records.length+1}`;
+  records.unshift({
+    id:`rec-${Date.now().toString(36)}`,
+    name,
+    note:noteText,
+    createdAt:nowStr,
+    pose:{...pose}
+  });
+  persistRecords();
+  renderRecords();
+  if(noteInput) noteInput.value='';
+  toast(`已保存「${name}」到第 2 页「姿态记录」`);
+}
+
+function renderRecords(){
+  const container=$('#records-list');
+  if(!container)return;
+  updateRecordCounts();
+  if(!records.length){
+    container.innerHTML='<div class="empty-state">还没有保存的姿态数据。在「实时控制」页调好各关节百分比后，点击底部「保存当前数据」，即可在此查看全部 16 通道数值与备注。</div>';
+    return;
+  }
+  container.innerHTML=records.map((rec,idx)=>{
+    const fingerCards=FINGERS.map(f=>{
+      const ms=mapping.filter(m=>m.finger===f);
+      if(!ms.length) return '';
+      const rows=ms.map(m=>{
+        const disp=toDisplayPercent(m.joint,rec.pose[m.id]??0);
+        const signStr=(isCenteredJoint(m.joint)&&disp>0)?`+${disp}%`:`${disp}%`;
+        const active=disp!==0;
+        return `<div class="record-kv ${active?'nonzero':''}"><span>${JOINTS[m.joint]}</span><b>${signStr}</b></div>`;
+      }).join('');
+      return `<div class="record-finger"><h4>${NAMES[f]}</h4>${rows}</div>`;
+    }).join('');
+    return `<article class="record-card" data-rec="${idx}">
+      <div class="record-head">
+        <div class="record-title-group">
+          <span class="record-index">#${String(records.length-idx).padStart(2,'0')}</span>
+          <input class="record-name-input" data-rec-name="${idx}" maxlength="60" value="${esc(rec.name)}" aria-label="记录名称或备注">
+          <span class="record-time">${esc(rec.createdAt||'')}</span>
+        </div>
+        <div class="record-actions">
+          <button class="btn primary" data-rec-apply="${idx}">${icon('play')}<span>应用到实时控制</span></button>
+          <button class="btn" data-rec-to-seq="${idx}">${icon('plus')}<span>加入动作编排</span></button>
+          <button class="btn icon-btn" data-rec-del="${idx}" aria-label="删除记录">${icon('trash')}</button>
+        </div>
+      </div>
+      <div class="record-grid">${fingerCards}</div>
+    </article>`;
+  }).join('');
+
+  $$('[data-rec-name]').forEach(el=>el.onchange=()=>{
+    const i=Number(el.dataset.recName);
+    records[i].name=el.value.trim()||`姿态记录 ${records.length-i}`;
+    el.value=records[i].name;
+    persistRecords();
+  });
+  $$('[data-rec-apply]').forEach(b=>b.onclick=()=>{
+    const rec=records[Number(b.dataset.recApply)];
+    switchPanel('control');
+    if(!requireRunning())return;
+    cancelPlayback();activeGesture='';highlightGesture();
+    void animateTo(rec.pose,duration,playToken);
+    toast(`已应用「${rec.name}」`);
+  });
+  $$('[data-rec-to-seq]').forEach(b=>b.onclick=()=>{
+    const rec=records[Number(b.dataset.recToSeq)];
+    if(sequence.frames.length>=100){toast('动作编排最多支持 100 个关键帧');return;}
+    sequence.frames.push({pose:{...rec.pose},duration});
+    persistSequence();renderSequence();
+    toast(`已将「${rec.name}」加入第 3 页「动作编排」（第 ${sequence.frames.length} 帧）`);
+  });
+  $$('[data-rec-del]').forEach(b=>b.onclick=()=>{
+    records.splice(Number(b.dataset.recDel),1);
+    persistRecords();renderRecords();
+  });
+}
+
+function exportRecordsCsv(){
+  if(!records.length){toast('还没有可导出的姿态记录');return;}
+  const header=['序号','名称/备注','保存时间',...mapping.map(m=>`${NAMES[m.finger]}-${JOINTS[m.joint]}(CH${m.servo})`)];
+  const csvCell=v=>`"${String(v).replace(/"/g,'""')}"`;
+  const lines=[header.map(csvCell).join(',')];
+  records.forEach((rec,idx)=>{
+    const vals=mapping.map(m=>toDisplayPercent(m.joint,rec.pose[m.id]??0));
+    lines.push([records.length-idx,rec.name,rec.createdAt||'',...vals].map(csvCell).join(','));
+  });
+  const blob=new Blob(['\uFEFF'+lines.join('\r\n')],{type:'text/csv;charset=utf-8'});
+  const url=URL.createObjectURL(blob);
+  const a=document.createElement('a');a.href=url;a.download='dexhand-records.csv';a.click();
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
 
 function highlightGesture(){$$('[data-gesture]').forEach(b=>{b.classList.toggle('active',b.dataset.gesture===activeGesture);b.setAttribute('aria-pressed',b.dataset.gesture===activeGesture);});}
@@ -272,10 +396,10 @@ async function commitMapping(next){
     if(usb.armed)await usb.stop();
     running=false;cancelPlayback();
     mapping=validated;draft=structuredClone(mapping);pose=emptyPose(mapping);actual={};
-    sequence=buildPresetTask(mapping,'count-1-9-0');custom=[];dirty=false;
-    save('mapping',mapping);persistSequence();save('custom',custom);
+    sequence=buildPresetTask(mapping,'count-1-9-0');records=[];dirty=false;
+    save('mapping',mapping);persistSequence();persistRecords();
     $('#mapping-error').textContent='';$('#channel-count').textContent=mapping.length;
-    renderSliders();renderMapping();renderCustom();renderSequence();
+    renderSliders();renderMapping();renderRecords();renderSequence();
     model?.setPose(pose,mapping);updateConnection();
     toast('映射已保存，默认任务已按新通道更新。');
   }catch(e){$('#mapping-error').textContent=e.message;toast(e.message,true);}
@@ -323,7 +447,6 @@ async function startRun(){
     running=true;
     activeGesture='open';
     highlightGesture();
-    /* Restore init (open hand: turn/curl/curl2 = 0%, move = 0% / wire 500) */
     applyPose(emptyPose(mapping),500,false);
     if(usb.ready && usb.armed){
       await usb.pose(toWire(mapping,pose),500);
@@ -400,7 +523,12 @@ $('#run-toggle').onclick=()=>{if(running)void pauseRun(true);else void startRun(
 $('#stop').onclick=()=>pauseRun(true);
 $('#reset-pose').onclick=()=>runGesture('open');
 $('#duration').oninput=e=>{duration=Number(e.target.value);$('#duration-value').value=duration;e.target.style.setProperty('--fill',`${(duration-200)/2800*100}%`);};$('#duration').dispatchEvent(new Event('input'));
-$('#save-pose').onclick=()=>{if(custom.length>=20){toast('最多保存 20 个姿态，请先删除一个');return;}custom.push({name:`姿态 ${custom.length+1}`,pose:{...pose}});save('custom',custom);renderCustom();toast('当前姿态已保存到手势库');};
+$('#save-pose').onclick=saveCurrentRecord;
+if($('#save-record-note'))$('#save-record-note').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();saveCurrentRecord();}};
+$('#export-records').onclick=()=>download('dexhand-records.json',{version:1,records});
+$('#export-records-csv').onclick=exportRecordsCsv;
+$('#import-records').onclick=()=>importFile(data=>{const next=validateRecords(data.records||data,mapping);records=[...next,...records].slice(0,200);persistRecords();renderRecords();toast(`已导入 ${next.length} 条姿态记录`);});
+$('#clear-records').onclick=()=>{if(!records.length)return;records=[];persistRecords();renderRecords();toast('已清空全部姿态记录');};
 $$('[data-view]').forEach(b=>b.onclick=()=>{model?.view(b.dataset.view);$$('[data-view]').forEach(x=>x.classList.toggle('active',x===b));});
 $('#reset-camera').onclick=()=>{model?.view('perspective');$$('[data-view]').forEach(x=>x.classList.toggle('active',x.dataset.view==='perspective'));};
 $('#wireframe').onclick=()=>{const b=$('#wireframe'),enabled=b.getAttribute('aria-pressed')!=='true';b.setAttribute('aria-pressed',String(enabled));model?.wireframe(enabled);};
@@ -425,6 +553,6 @@ document.addEventListener('keydown',e=>{
 });
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&running)void pauseRun(false);});
 
-renderFilters();renderSliders();renderGestures();renderSequence();$('#channel-count').textContent=mapping.length;switchPanel(location.hash.slice(1)||'control');updateConnection();
+renderFilters();renderSliders();renderGestures();renderRecords();renderSequence();$('#channel-count').textContent=mapping.length;switchPanel(location.hash.slice(1)||'control');updateConnection();
 try{const {HandView}=await import('./hand.js');model=new HandView($('#viewport'),{onSelect:selectFinger,onDrag:userChange});model.setPose(pose,mapping);}catch(e){$('#model-fallback').hidden=false;log('UI',`三维视图不可用：${e.message}`);}
 if(storageError)toast('旧配置无法读取，已加载默认 16 通道配置；可重新导入 JSON。',true);

@@ -202,6 +202,27 @@ export function validateSequence(data,mapping) {
   })};
 }
 
+export function validateRecords(data,mapping) {
+  if(!Array.isArray(data)) throw new Error('记录文件必须为数组格式');
+  const ids=new Set(mapping.map(m=>m.id));
+  return data.slice(0,200).map((r,i)=>{
+    if(!r||typeof r!=='object'||!r.pose||typeof r.pose!=='object') throw new Error(`第 ${i+1} 条记录格式错误`);
+    const pose={};
+    for(const m of mapping){
+      const v=r.pose[m.id];
+      pose[m.id]=Number.isFinite(v)?clamp(v):neutralValue(m.joint);
+    }
+    if(Object.keys(r.pose).every(k=>!ids.has(k))) throw new Error(`第 ${i+1} 条记录与当前通道映射不匹配`);
+    return {
+      id:String(r.id||`rec-${Date.now()}-${i}`).slice(0,48),
+      name:String(r.name||`姿态记录 ${i+1}`).slice(0,60),
+      note:String(r.note||'').slice(0,200),
+      createdAt:String(r.createdAt||'').slice(0,40),
+      pose
+    };
+  });
+}
+
 export class LineDecoder {
   constructor(onLine){this.buffer='';this.onLine=onLine;}
   push(chunk){
