@@ -1,8 +1,10 @@
-# DEXHAND · USB-DEVICE 灵巧手控制台
+# DEXHAND · 16 自由度绳驱灵巧手网页控制台
 
-电脑浏览器 → USB Type-C 数据线 → 主控 USB Device CDC → 舵机驱动。
+在线访问（GitHub Pages HTTPS）：**https://nemo-user525.github.io/dexhand-console/**
 
-已实现可本地运行的静态网页与可移植 C99 协议核心；主控型号、USB 引脚和舵机接口尚未提供，**没有可直接烧录的板级固件，也没有完成实物联调**。
+电脑浏览器（Chrome / Edge · Web Serial） → USB Type-C 数据线 → STM32F407 原生 USB Device CDC → 16 通道绳驱舵机驱动。
+
+已完整实现 16 通道绳驱灵巧手网页控制台（拇指掌根旋转 `turn` + 五指上双节联动弯曲 `curl` / 掌根前后弯曲 `curl2` / 掌根左右摆动 `move`）、DEXHAND v1 协议核心、一键「开始 / 暂停」控制与快捷手势任务。
 
 ## 启动网页
 
@@ -13,6 +15,8 @@ node server.mjs
 ```
 
 在桌面 Chrome / Edge 打开 **http://localhost:4173**。也可以运行 `python -m http.server 4173 --bind 127.0.0.1 --directory dist`。网页无需 npm 安装，Three.js 和字体均在本地。不要直接双击 `index.html`，ES 模块需要通过 HTTP 提供。
+
+本机开发环境已迁至 D 盘：Node.js 位于 `D:\DevTools\Codex\codex-runtimes\codex-primary-runtime\dependencies\node\bin`，GCC 位于 `D:\DevTools\mingw64\bin`。启动脚本自动加载 `scripts/dev-env.ps1`，优先使用这些工具，npm 缓存放在项目内的 `.cache/`，临时文件放在 `D:\DevTools\Temp\dexhand`（GCC 需要英文临时目录）。在新的 PowerShell 窗口开发时，先运行 `. .\scripts\dev-env.ps1`；完整测试可直接运行 `powershell -ExecutionPolicy Bypass -File .\scripts\test.ps1`。
 
 ## 已有功能
 
