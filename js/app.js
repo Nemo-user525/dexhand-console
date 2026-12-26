@@ -150,7 +150,7 @@ function renderFilters(){
 }
 
 function sliderBounds(joint){
-  if(isCenteredJoint(joint)) return {min:-50,max:50,hint:'左 -50% · 中位 0% · 右 +50%'};
+  if(isCenteredJoint(joint)) return {min:-50,max:50,hint:'掌心视角 · 向右 −50% · 中位 0% · 向左 +50%'};
   if(joint==='turn') return {min:0,max:100,hint:'0% 复位 · 100% 掌根旋转'};
   if(joint==='curl') return {min:0,max:100,hint:'0% 伸直 · 100% 上双节弯曲'};
   if(joint==='curl2') return {min:0,max:100,hint:'0% 伸直 · 100% 掌根弯曲'};
@@ -194,7 +194,7 @@ function miniHand(name){
     demo3:[1,0,0,0,1],demo4:[1,0,0,0,0],demo6:[0,1,1,1,0],demo7:[1,1,1,1,1],
     demo8:[0,0,1,1,1],demo9:[1,1,1,1,1],ok:[1,1,0,0,0],spread:[0,0,0,0,0]
   }[name]||[0,0,0,0,0];
-  return `<svg viewBox="0 0 44 50" aria-hidden="true"><path d="M11 27h26v13c0 5-5 8-12 8S11 43 11 37Z"/>${[0,1,2,3,4].map((_,i)=>{const x=[3,12,19,26,33][i],top=p[i]?24:[20,8,3,7,14][i],h=30-top;return `<rect x="${x}" y="${top}" width="7" height="${Math.max(h,7)}" rx="3.4"${i===0?' transform="rotate(-25 9 32)"':''}/>`;}).join('')}</svg>`;
+  return `<svg viewBox="0 0 44 50" aria-hidden="true"><g transform="translate(44 0) scale(-1 1)"><path d="M11 27h26v13c0 5-5 8-12 8S11 43 11 37Z"/>${[0,1,2,3,4].map((_,i)=>{const x=[3,12,19,26,33][i],top=p[i]?24:[20,8,3,7,14][i],h=30-top;return `<rect x="${x}" y="${top}" width="7" height="${Math.max(h,7)}" rx="3.4"${i===0?' transform="rotate(-25 9 32)"':''}/>`;}).join('')}</g></svg>`;
 }
 
 function renderGestures(){
@@ -554,5 +554,5 @@ document.addEventListener('keydown',e=>{
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&running)void pauseRun(false);});
 
 renderFilters();renderSliders();renderGestures();renderRecords();renderSequence();$('#channel-count').textContent=mapping.length;switchPanel(location.hash.slice(1)||'control');updateConnection();
-try{const {HandView}=await import('./hand.js');model=new HandView($('#viewport'),{onSelect:selectFinger,onDrag:userChange});model.setPose(pose,mapping);}catch(e){$('#model-fallback').hidden=false;log('UI',`三维视图不可用：${e.message}`);}
+try{const {HandView}=await import('./hand.js?v=prototype1');model=new HandView($('#viewport'),{onSelect:selectFinger,onDrag:userChange});model.setPose(pose,mapping);}catch(e){$('#model-fallback').hidden=false;log('UI',`三维视图不可用：${e.message}`);}
 if(storageError)toast('旧配置无法读取，已加载默认 16 通道配置；可重新导入 JSON。',true);
