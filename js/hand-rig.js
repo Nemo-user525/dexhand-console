@@ -2,14 +2,14 @@ import * as THREE from '../vendor/three.module.js';
 import {FINGERS,clamp,neutralValue} from './core.js';
 
 // Palm facing +Z, fingertips +Y, thumb on the viewer's right. Dimensions
-// and angular travel are estimates from the prototype video, not calibration.
+// estimated from the back and side photographs. Travel is a video-based preview.
 const layout = {
   //             x   y   z   rest spread    segment lengths
-  thumb:  [     36, 13, 26, -.55,          [51, 29, 21]],
-  index:  [     30, 76, 12, -.032,         [43, 26, 22]],
-  middle: [     10, 78, 12, -.008,         [47, 29, 23]],
-  ring:   [    -10, 77, 12,  .018,         [45, 27, 22]],
-  pinky:  [    -30, 73, 12,  .052,         [36, 22, 19]]
+  thumb:  [     36, 13, 26, -.85,          [51, 29, 20]],
+  index:  [     30, 76,  5, -.045,         [44, 26, 16]],
+  middle: [     10, 80,  5,  .024,         [47, 27, 17]],
+  ring:   [    -10, 76,  5,  .085,         [44, 25, 16]],
+  pinky:  [    -30, 69,  5,  .135,         [38, 21, 14]]
 };
 
 // Physical servo numbers are different from protocol channel IDs.
@@ -48,11 +48,16 @@ export function applyHandPose(rig,pose,mapping){
     f.pivots[0].rotation.x=thumb ? .92*(base/100)**2 : base*.01465;
     f.pivots[1].rotation.x=middle*(thumb ? .0155 : .0162);
     f.pivots[2].rotation.x=tip*(thumb ? .013 : .0135);
+    // Keep each rear guide on the bisector as the line wraps the bearing.
+    f.guides[0].rotation.x=-f.pivots[1].rotation.x/2;
+    f.guides[1].rotation.x=-f.pivots[2].rotation.x/2;
     if(thumb){
       const turn=v.turn??v.opposition??0;
       // Opposition reorients the whole hinge plane before MCP flexion.
-      f.rotor.rotation.y=-.66-turn*.0091;
-      f.rest.rotation.z=layout.thumb[3]-turn*.002;
+      f.rotor.rotation.y=-.93-turn*.0064;
+      // The opposed MCP folds on an oblique plane. Deep flexion carries
+      // the thumb over the folded fingers, while a pinch stays closer in.
+      f.rest.rotation.z=layout.thumb[3]+turn*(.0042-.0048*(base/100)**2);
       f.rest.rotation.x=-turn*.0078;
       pull[2]=turn;
     }
@@ -128,9 +133,16 @@ class Part {
   pin(color,x,y,z,r,h,axis='z',n=20){
     this.add(new THREE.CylinderGeometry(r,r,h,n),color,x,y,z,axis==='z'?halfPI:0,0,axis==='x'?halfPI:0);
   }
-  screw(x,y,z,r=1.45){
+  // Side profile in (height, depth), extruded along the bearing axis.
+  profile(color,x,width,points){
+    const shape=new THREE.Shape(points.map(([y,z])=>new THREE.Vector2(-z,y)));
+    const g=new THREE.ExtrudeGeometry(shape,{depth:width-.5,bevelSize:.25,
+      bevelThickness:.25,bevelSegments:1});
+    this.add(g,color,x-(width-.5)/2,0,0,0,halfPI);
+  }
+  screw(x,y,z,r=1.45,face=1){
     this.pin(steel,x,y,z,r,1,'z',12);
-    this.pin(black,x,y,z+.53,r*.52,.12,'z',6);
+    this.pin(black,x,y,z+face*.53,r*.52,.12,'z',6);
   }
   hose(color,r,points){
     const curve=new THREE.CatmullRomCurve3(points.map(p=>vector(...p)));
@@ -156,48 +168,83 @@ function bearing(part,y,r,width){
   for(const s of sides){
     const x=s*width/2;
     part.pin(steel,x,y,0,r,.95,'x');
-    part.pin(edge,x+s*.53,y,0,r*.84,.24,'x');
-    part.pin(steel,x+s*.72,y,0,r*.58,.24,'x');
-    part.pin(black,x+s*.86,y,0,r*.41,.15,'x',10);
+    part.pin(polymer,x+s*.53,y,0,r*.94,.24,'x');
+    part.pin(steel,x+s*.72,y,0,r*.72,.24,'x');
+    part.pin(graphite,x+s*.86,y,0,r*.63,.15,'x');
+    if(r===5)part.pin(steel,x+s,y+1.8,0,.78,.35,'x',10);
   }
 }
 
 function fingerLink(parent,finger,index,length){
   const p=new Part(parent,finger,['base','middle','tip'][index]);
-  const thumb=finger==='thumb',w=thumb?14:12;
-  const radius=index===0?5.5:index===1?4.8:4.3;
-  bearing(p,0,radius,w+1);
+  const thumb=finger==='thumb',w=thumb?12:10;
+  const r=[5,4.8,4.3][index];
+  const L=length;
   if(index===2){
-    p.plate(graphite,0,length*.49,-.55,w-1,length,6,4);
-    p.plate(polymer,0,length*.57,2.9,w-2,length*.81,1.9,3.5);
-    for(let j=0;j<4;j++)p.box(edge,0,length-3-j*1.65,3.94,w-4,.55,.28);
-    p.pin(brass,0,length-7,4,1.55,.55);
-    p.pin(black,0,length-7,4.32,.64,.22,'z',6);
-    p.screw(0,length-7,-3.9,1.5);
+    // The distal shell narrows towards a rounded, slightly inclined nose.
+    const outline=new THREE.Shape(),a=w/2-.25;
+    outline.moveTo(-a,0);outline.lineTo(a,0);outline.lineTo(a,L-5);
+    outline.quadraticCurveTo(a,L,a-4,L);outline.lineTo(-a+4,L);
+    outline.quadraticCurveTo(-a,L,-a,L-5);
+    const nose=new THREE.ExtrudeGeometry(outline,{depth:7.7,curveSegments:5,
+      bevelThickness:.25,bevelSize:.25,bevelSegments:1});
+    const v=nose.attributes.position;
+    for(let i=0;i<v.count;i++){
+      const t=Math.max(0,(v.getY(i)-L+5)/5);
+      v.setZ(i,(v.getZ(i)-3.85)*(1-.54*t)+t);
+    }
+    nose.computeVertexNormals();
+    p.add(nose,graphite,0,0,0);
+    p.pin(brass,0,L-5,4,1.35,.6);
+    p.pin(black,0,L-5,4.36,.6,.2,'z',6);
+    p.screw(0,L-5,-4.15,1.6,-1);
+    for(const s of sides)p.pin(black,s*w/2,L*.45,1.5,.96,.4,'x');
   }else{
-    // Forked link with a recessed tendon channel and a tapered proximal strut.
-    const a=w/2,b=index===0?3.6:4.4;
-    const shape=new THREE.Shape();
-    shape.moveTo(-a,2);shape.lineTo(a,2);shape.lineTo(a,6);
-    shape.lineTo(b,length-7);shape.lineTo(b,length-2);
-    shape.lineTo(-b,length-2);shape.lineTo(-b,length-7);shape.lineTo(-a,6);
-    p.extrude(shape,graphite,0,0,-1.2,5.4);
+    const base=index===0;
+    const heel=base ? (thumb?10:8) : 5;
+    const lug=L-(thumb?13:10);
+    const profile=base
+      ? [[2,-heel],[L-3,-4.7],[L-1,3.8],[lug+5,4.3],[lug+1,8.6],
+         [lug-1,8.6],[lug-2.5,7.1],[lug-2.5,4],[L*.45,4.5],[6,heel],[2,heel]]
+      : [[2,-4.4],[L*.42,-5.4],[L-4,-4.1],[L-1,4],[L-7,4.1],
+         [L-8,6],[7,6],[6,4.3],[2,4]];
+    // Side cheeks straddle a recessed centre channel on the back.
+    p.profile(polymer,0,w-3.6,[[2,-4],[L-2,-4],[L-2,3.5],[2,3.5]]);
     for(const s of sides){
-      const taper=index===0 ? 2.2 : .4;
-      p.plate(polymer,s*(w/2-1.2-taper/2),length*.5,-.1,2.4,length-2,7,1,s*taper/length);
-      p.pin(graphite,s*(w/2-1.2),length,0,4.8,2.9,'x');
-      p.pin(steel,s*2.35,length,0,4.95,1.6,'x');
-      if(index===0){
-        p.pin(steel,s*4.25,length-8,3,1.05,1.5,'x');
-        p.pin(edge,s*(w/2-1),8,2.2,2.6,2.4,'x');
-        p.pin(steel,s*(w/2+.4),8,2.2,1.05,.6,'x');
+      const x=s*(w/2-1.3);
+      p.profile(graphite,x,2.6,profile);
+      p.pin(graphite,x,L,0,4.65,2.6,'x');
+      const pins=base ? [[lug,6.9],[lug+1,-2.5],[L-2,-3.8]]
+        : [[8,4.5],[L-9,4.5],[L*.48,-3.5]];
+      for(const [y,z] of pins)p.pin(steel,s*w/2,y,z,.83,.62,'x',12);
+    }
+    if(base){
+      const shape=new THREE.Shape();
+      shape.moveTo(-7,3);shape.lineTo(7,3);shape.lineTo(5,L-3);
+      shape.lineTo(1.3,L-3);shape.lineTo(1.3,L*.46);
+      shape.lineTo(-1.3,L*.46);shape.lineTo(-1.3,L-3);shape.lineTo(-5,L-3);
+      p.extrude(shape,graphite,0,0,-4.7,2.3);
+      p.pin(black,0,L*.7,-5.88,2.5,.35);
+      p.screw(0,L*.7,-6.1,1.3,-1);
+      p.pin(steel,0,lug,6.9,.65,w,'x');
+    }else{
+      p.box(black,0,L/2,-4.15,2,L-4,.5);
+      if(!thumb&&finger!=='pinky'){
+        p.plate(0xeee9dc,0,L-8,-5.84,7,5.8,.35,.65,-.08);
+        // Small tape tags carried by the links, not interactive channel labels.
+        for(const dy of [-1,0,1])p.box(edge,dy*.35,L-8+dy,-6.07,2.5+dy,.32,.16,.12);
       }
     }
-    p.box(black,0,length*.5,1.8,2.6,length-9,.65);
-    for(const y of [7,length-7])p.pin(steel,0,y,4,.53,w-1,'x',10);
-    p.plate(polymer,0,length/2,-4,w-3,length-11,1.5,1.1);
-    if(index===1)p.screw(0,length/2,-4.8,1.25);
+    for(const y of [7,L-6])p.pin(steel,0,y,4.6,.5,w-1,'x',10);
   }
+  if(thumb&&index===0){
+    const coil=Array.from({length:105},(_,i)=>{
+      const angle=i*Math.PI*.5;
+      return [4.5+.72*Math.cos(angle),3+i*.31,-10+i*.047+.72*Math.sin(angle)];
+    });
+    p.hose(0x86715a,.24,coil);
+  }
+  bearing(p,0,r,w+.6);
   p.finish();
 }
 
@@ -217,11 +264,21 @@ function makeFinger(rig,name){
     turn.box(brass,0,-4,9.2,1.4,5,.4);
     turn.finish();
   }else{
-    socket.plate(polymer,0,-7,-4,18,10,18,2.4);
-    socket.pin(edge,0,0,-4,8,6);
-    socket.pin(steel,0,0,-7.5,6.8,1);
-    socket.pin(black,0,0,-8.3,5.6,1);
-    for(const s of sides)socket.screw(s*6.6,-6.5,5.2,1.15);
+    socket.plate(polymer,0,-8,-3.5,18,11,28,2);
+    socket.pin(graphite,0,0,-5,6.1,10);
+    socket.pin(steel,0,0,-10.5,4.7,1);
+    socket.pin(black,0,0,-11,4.3,.5);
+    socket.pin(steel,0,0,-11.4,3.38,.5);
+    socket.pin(graphite,0,0,-11.7,3.1,.4);
+    socket.box(0xeae6d5,0,-7,-17.8,18.6,.8,.62);
+    socket.box(0xeae6d5,0,-7,10.8,18.6,.8,.62);
+    for(const s of sides){
+      socket.pin(steel,s*1.65,0,-12,.76,.52);
+      socket.pin(black,s*4.8,-10,-17.7,1.36,.6);
+      socket.box(0xeae6d5,s*9.2,-7,-3.5,.5,.8,28.8);
+      socket.pin(0xbac9c6,s*6.6,-5,12,.95,7,'y');
+      socket.screw(s*6.6,-6.5,10.9,1.15);
+    }
   }
   socket.finish();
   const rest=group(rotor);rest.rotation.set(0,0,spread,'ZXY');
@@ -235,13 +292,21 @@ function makeFinger(rig,name){
   }
   rig.fingers[name]={mount,rotor,rest,swing,pivots,lengths};
   const [base,mid,tip]=pivots;
-  rig.cable(rose,.46,[
-    [rotor,0,-6,5.6],[base,0,6,5.2],[base,0,lengths[0]-6,5.2],
-    [mid,0,6,5],[mid,0,lengths[1]-5,5],[tip,0,5,4.5],[tip,0,lengths[2]-7,4.5]
+  const thread=name==='index'?rose:0xe2d97d;
+  rig.cable(thread,.42,[
+    [rotor,0,-6,thumb?5.6:12],[base,0,6,8.4],[base,0,lengths[0]-6,5.2],
+    [mid,0,6,5],[mid,0,lengths[1]-5,5],[tip,0,5,4.5],[tip,0,lengths[2]-5,4.5]
   ]);
+  // A return line runs up the rear slot and over both distal bearings.
+  const pip=group(mid),dip=group(tip);
+  rig.fingers[name].guides=[pip,dip];
+  rig.cable(thread,.48,[[base,0,lengths[0]*.46,-5.6],[base,0,lengths[0]-3,-6.2],
+    [pip,0,0,-6.9],[mid,0,3,-5.7],[mid,0,lengths[1]-7,-5.5]]);
+  rig.cable(0xeae6d5,.53,[[mid,0,lengths[1]-7,-5.5],[mid,0,lengths[1]-2,-5.2],
+    [dip,0,0,-6.2],[tip,0,3,-4.7],[tip,0,lengths[2]-5,-4.45]]);
   for(const s of sides){
-    const guide=thumb?[rig.root,28+s*8,4,28]:[mount,s*6.6,-6.5,6];
-    rig.cable(cord,.39,[guide,[base,s*5.1,9,4.6],[base,s*4.7,lengths[0]-8,3.1]]);
+    const guide=thumb?[rig.root,30+s*4,30,25]:[mount,s*6.6,-2,12];
+    rig.cable(cord,.39,[guide,[base,s*(thumb?6:5),lengths[0]-(thumb?13:10),6.9]]);
   }
 }
 
@@ -290,31 +355,96 @@ function makeServo(rig,frame,id,x,y){
   return hub;
 }
 
+// The eight black covers on the back belong to the same palm servos
+// as the white horns. Their three-wire leads exit towards the wrist.
+function makeBack(p){
+  const leads=[0xffb022,0xde3826,0x673926];
+  for(const name of FINGERS.slice(1)){
+    const [x,y]=layout[name],s=Math.sign(x);
+    const cx=x+s*4;
+    const top=y-23;
+    p.plate(polymer,x,(y-11)/2,-13,18.2,y-8,3.6,2);
+    p.plate(graphite,x-s*4,(y-12)/2,-15.4,6.8,y-9,2.3,2);
+    for(const offset of [-5,5])p.pin(black,x+offset,y-15,-15.3,1.4,1.2);
+    for(const row of [0,1]){
+      const cy=top-row*24;
+      p.plate(black,cx,cy,-15.9,9.6,21.7,4.1,1.1);
+      p.plate(graphite,cx,cy,-18.2,8.5,20.6,1.4,.8);
+      p.pin(polymer,cx,cy,-19,.8,.45);
+      for(const dx of [-3.45,3.45]){
+        for(const dy of [-9.4,9.4])p.screw(cx+dx,cy+dy,-19,.77,-1);
+      }
+      const outer=Math.abs(x)>20;
+        const end=s*((outer?15:5)+row*3);
+      for(const [i,color] of leads.entries()){
+        const dx=(i-1)*.96;
+        const z=-20-row*1.7;
+        const run=[[cx+dx,cy-10,-17.6],[cx+dx,cy-12,z]];
+        if(name==='middle'&&row===1){
+          // Loop back up the thumb-side gap, as on the exposed harness.
+          run.push([21+dx,cy-15,z],[22+dx,48,z],[18+dx,62,z],[12+dx,54,z-2],[9+dx,21,z-2]);
+        }else if(outer){
+          run.push([s*27+dx,cy-14,z],[s*20+dx,cy-17,z],[end+dx,7,z]);
+        }else{
+          run.push([cx+dx,cy-15,z],[end+dx,cy-18,z]);
+        }
+        run.push([end+dx,2,-18],[end+dx,-8,-12]);
+        p.hose(color,.54,run);
+      }
+    }
+  }
+  for(const s of sides){
+    p.pin(steel,s*10,1,-19,.8,16,'x');
+    p.screw(s*24,54,-17,1.85,-1);
+    p.hose(0xe3dfd3,.54,[[s*24,54,-18],[s*24,32,-18],[s*22,11,-19],
+      [s*16,-7,-21],[s*19,-32,-19],[s*21,-40,-12]]);
+    for(const [i,color] of leads.entries()){
+      p.hose(color,.68,[[s*10+i,0,-16],[s*9+i,-9,-17],[s*9+i,-25,-16],[s*13+i,-39,-15]]);
+    }
+  }
+  // Wrist yoke, two cable windows, transverse pins and central tie.
+  p.plate(polymer,0,-7,-16.5,37,14,5,4);
+  p.pin(graphite,0,-16,-17,13,5);
+  p.plate(polymer,0,-21,-18,27,14,4,3);
+  for(const s of sides){
+    p.screw(s*15,-5,-19.4,2.1,-1);
+    p.plate(polymer,s*16,-29,-18,7,22,4,2,s*.16);
+    p.pin(black,s*13,-22,-20,1.7,1);
+  }
+  p.plate(polymer,0,-32,-17,4,17,6,1);
+  p.plate(polymer,0,-39,-17,40,4,6,1);
+  for(const y of [-15,-24]){
+    p.plate(black,0,y,-20.2,15,2.4,.8,1);
+    p.pin(steel,0,y,-20.7,.5,13,'x');
+  }
+  p.hose(0xae8661,.61,[[0,-14,-21],[0,-24,-21.5],[0,-38,-20]]);
+}
+
 function makeChassis(rig){
   const p=new Part(rig.root);
-  p.plate(polymer,0,36,-14,81,70,5,6);
-  p.plate(graphite,0,37,-17,69,60,1.6,6);
+  makeBack(p);
   for(const s of sides){
-    for(const y of [13,38]){
-      p.box(0x995425,s*41.1,y,1,.5,20,10);
-      p.box(polymer,s*41.4,y,1,.3,19,8.5);
-      p.box(brass,s*41.6,y,-1.7,.2,18,1.6);
-      for(let i=0;i<4;i++)p.box(steel,s*41.6,y-5+i*3,2,.2,1.6,2.3);
+    const high=s===1?46:38;
+    for(const y of [high-25,high]){
+      p.box(polymer,s*41.1,y,0,1.2,22,24);
+      p.box(graphite,s*41.8,y,1,.5,21,19);
+      if(s<0){
+        p.box(0xd49837,s*42.2,y,1,.5,20,10);
+        p.box(black,s*42.5,y,2,.3,20,6.3);
+        for(let i=0;i<5;i++)p.box(i?steel:0xc62f24,s*42.8,y-6+i*3,2,.25,1.7,3.4,.03);
+      }else{
+        for(const dy of [-7,7])p.box(polymer,s*42.2,y+dy,0,.55,1,22);
+      }
     }
-    p.pin(steel,s*41,57,1,2,1.3,'x');
-    p.pin(black,s*41.8,57,1,1,.4,'x',6);
+    p.pin(steel,s*41,high+14,1,2,1.3,'x');
+    p.pin(black,s*41.8,high+14,1,1,.4,'x',6);
   }
-  for(const x of [-30,-10,10,30]){
-    p.plate(edge,x,39,-18,9,46,1,4);
-    p.box(black,x,39,-18.65,4,37,.6);
-    for(const y of [13,65])p.screw(x,y,-19);
-  }
-  p.plate(polymer,0,65,1,82,8,26,2);
-  p.plate(graphite,0,64,14,82,5,2,1.5);
+  p.plate(polymer,0,59,1,82,6,26,2);
+  p.plate(graphite,0,59,14,82,5,2,1.5);
   for(const x of [-40,-20,0,20,40]){
-    p.box(graphite,x,33,1,1.8,64,29);
-    p.pin(steel,x,34,15.6,.86,62,'y');
-    p.screw(x,64,16.4,1.5);
+    p.box(graphite,x,30,1,1.8,58,29);
+    p.pin(steel,x,31,15.6,.86,57,'y');
+    p.screw(x,59,16.4,1.5);
   }
   for(const name of FINGERS.slice(1)){
     const [x,y]=layout[name], [,left,right]=drives[name];
@@ -324,13 +454,23 @@ function makeChassis(rig){
       const hub=makeServo(rig,p,id,x,top-(id===14||id===13||id===12||id===10?25:0));
       const exit=x+s*8.9;
       rig.cable(cord,.34,[[hub,6,0,1.6],[rig.root,exit,hub.position.y+8,20.6],
-        [rig.root,exit,61,20.4],[rig.root,x+s*6.6,y-6.5,18]]);
+        [rig.root,exit,61,20.4],[rig.root,x+s*6.6,y-6.5,17]]);
     }
   }
 
   // Thumb support, sheaths, bundled servo leads and slotted wrist clevis.
   p.plate(graphite,33,6,7,24,18,28,4,-.22);
   p.plate(polymer,35,6,18,23,15,9,3);
+  p.plate(polymer,30,30,21,13,6,7,2);
+  p.profile(polymer,41,6,[[-2,-10],[-4,9],[-3,25],[1,33],[9,35],
+    [12,29],[6,19],[4,8],[10,-6],[8,-11]]);
+  for(const [y,z] of [[4,-4],[7,28]]){
+    p.pin(black,44,y,z,4.4,1,'x');
+    p.pin(steel,44.7,y,z,2,1,'x');
+    p.pin(black,45.3,y,z,.98,.4,'x',6);
+  }
+  p.hose(0xa6bbca,.95,[[25,0,22],[23,12,23],[26,29,25]]);
+  for(const s of sides)p.pin(steel,30+s*4,30,25,1.35,1);
   for(const s of sides){
     p.screw(35+s*9,5,23.5);
     p.hose(0xa6bbca,1.05,[[12+s*5,-13,13],[18+s*9,-3,23],[28+s*8,4,28]]);
