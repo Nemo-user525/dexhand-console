@@ -1,7 +1,7 @@
 import * as THREE from '../vendor/three.module.js';
 import {OrbitControls} from '../vendor/OrbitControls.js';
 import {clamp,neutralValue} from './core.js';
-import {createHandRig,applyHandPose,dragChannels} from './hand-rig.js';
+import {createHandRig,applyHandPose,dragChannels} from './hand-rig.js?v=prototype2';
 
 export class HandView {
   constructor(container,{onSelect,onDrag}){
@@ -20,7 +20,7 @@ export class HandView {
     renderer.outputColorSpace=THREE.SRGBColorSpace;
     renderer.toneMapping=THREE.ACESFilmicToneMapping;
     container.prepend(renderer.domElement);
-    renderer.domElement.setAttribute('aria-label','绳驱灵巧手掌心视图，可拖动手指和拇指转台');
+    renderer.domElement.setAttribute('aria-label','绳驱灵巧手三维模型，可拖动手指和拇指转台');
     this.camera=new THREE.PerspectiveCamera(30,1,2,1800);
     this.controls=new OrbitControls(this.camera,renderer.domElement);
     this.controls.enableDamping=true;
@@ -41,6 +41,9 @@ export class HandView {
     const rim=new THREE.DirectionalLight(0xd7eaff,3.6);
     rim.position.set(120,100,-100);
     this.scene.add(rim);
+    const rear=new THREE.DirectionalLight(0xfff8eb,2.5);
+    rear.position.set(-100,40,-150);
+    this.scene.add(rear);
     const fill=new THREE.DirectionalLight(0xd8e6ff,1.25);
     fill.position.set(120,-45,100);
     this.scene.add(fill);
@@ -73,6 +76,7 @@ export class HandView {
     const {width,height}=this.container.getBoundingClientRect();
     if(!width||!height)return;
     this.camera.aspect=width/height;
+    this.camera.fov=width<560?33:30;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(width,height);
     this.dirty=true;
@@ -91,9 +95,11 @@ export class HandView {
     this.dirty=true;
   }
   view(name){
-    const directions={perspective:[-.48,.27,1],front:[0,0,1],side:[1,.07,.06]};
-    this.controls.target.set(6,67,name==='side'?25:9);
-    const distance=Math.max(467,375/this.camera.aspect);
+    const directions={perspective:[-.48,.27,1],front:[0,0,1],back:[0,0,-1],
+      side:[1,.045,.055],pinky:[-1,.08,.22]};
+    const lateral=name==='side'||name==='pinky';
+    this.controls.target.set(lateral?0:8,61,lateral?30:7);
+    const distance=Math.max(lateral?486:465,400/this.camera.aspect);
     this.camera.position.set(...(directions[name]||directions.perspective))
       .setLength(distance).add(this.controls.target);
     this.controls.update();

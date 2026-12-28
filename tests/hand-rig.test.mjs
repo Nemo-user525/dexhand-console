@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {Vector3} from '../dist/vendor/three.module.js';
+import {Raycaster,Vector3} from '../dist/vendor/three.module.js';
 import {DEFAULT_MAPPING as mapping,emptyPose,gesturePose} from '../dist/js/core.js';
 import {createHandRig,applyHandPose,dragChannels} from '../dist/js/hand-rig.js';
 
@@ -92,4 +92,33 @@ test('remapped and missing channels do not leave a stale pose or reuse curl for 
   assert.ok(pivots[1].rotation.x>0&&pivots[2].rotation.x>0);
   assert.equal(rig.fingers.thumb.pivots[1].rotation.x,0);
   assert.equal(dragChannels(custom,{finger:'index',joint:'base'}).y,undefined);
+});
+
+test('both palm and back expose the correct draggable distal link on all four fingers',()=>{
+  applyHandPose(rig,open,mapping);
+  for(const name of ['index','middle','ring','pinky']){
+    const {pivots,lengths}=rig.fingers[name];
+    const target=pivots[2].localToWorld(new Vector3(0,lengths[2]*.6,0));
+    for(const side of [-1,1]){
+      const start=target.clone().add(new Vector3(0,0,side*200));
+      const ray=new Raycaster(start,new Vector3(0,0,-side));
+      const [hit]=ray.intersectObjects(rig.pickables,false);
+      assert.equal(hit.object.userData.finger,name);
+      assert.equal(dragChannels(mapping,hit.object.userData).y.id,name+'-curl');
+    }
+  }
+});
+
+test('rear guides bisect each moving hinge and the closed thumb clears the middle knuckle',()=>{
+  for(const gesture of ['open','ok','fist']){
+    applyHandPose(rig,gesturePose(mapping,gesture),mapping);
+    for(const {pivots,guides} of Object.values(rig.fingers)){
+      guides.forEach((g,i)=>{
+        assert.ok(Math.abs(g.rotation.x*2+pivots[i+1].rotation.x)<1e-6);
+      });
+    }
+  }
+  const middle=rig.fingers.middle.pivots[2].getWorldPosition(new Vector3());
+  const thumbPad=rig.fingers.thumb.pivots[2].localToWorld(new Vector3(0,14,0));
+  assert.ok(thumbPad.z-middle.z>8);
 });

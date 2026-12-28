@@ -529,8 +529,16 @@ $('#export-records').onclick=()=>download('dexhand-records.json',{version:1,reco
 $('#export-records-csv').onclick=exportRecordsCsv;
 $('#import-records').onclick=()=>importFile(data=>{const next=validateRecords(data.records||data,mapping);records=[...next,...records].slice(0,200);persistRecords();renderRecords();toast(`已导入 ${next.length} 条姿态记录`);});
 $('#clear-records').onclick=()=>{if(!records.length)return;records=[];persistRecords();renderRecords();toast('已清空全部姿态记录');};
-$$('[data-view]').forEach(b=>b.onclick=()=>{model?.view(b.dataset.view);$$('[data-view]').forEach(x=>x.classList.toggle('active',x===b));});
-$('#reset-camera').onclick=()=>{model?.view('perspective');$$('[data-view]').forEach(x=>x.classList.toggle('active',x.dataset.view==='perspective'));};
+function selectView(name){
+  model?.view(name);
+  for(const button of $$('[data-view]')){
+    const active=button.dataset.view===name;
+    button.classList.toggle('active',active);
+    button.setAttribute('aria-pressed',String(active));
+  }
+}
+$$('[data-view]').forEach(button=>button.onclick=()=>selectView(button.dataset.view));
+$('#reset-camera').onclick=()=>selectView('perspective');
 $('#wireframe').onclick=()=>{const b=$('#wireframe'),enabled=b.getAttribute('aria-pressed')!=='true';b.setAttribute('aria-pressed',String(enabled));model?.wireframe(enabled);};
 $('#record-frame').onclick=()=>{cancelPlayback();if(sequence.frames.length>=100){toast('最多支持 100 个关键帧');return;}sequence.frames.push({pose:{...pose},duration});persistSequence();renderSequence();toast(`已记录第 ${sequence.frames.length} 个关键帧`);};
 $('#sequence-name').oninput=e=>{sequence.name=e.target.value;persistSequence();};
@@ -554,5 +562,5 @@ document.addEventListener('keydown',e=>{
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&running)void pauseRun(false);});
 
 renderFilters();renderSliders();renderGestures();renderRecords();renderSequence();$('#channel-count').textContent=mapping.length;switchPanel(location.hash.slice(1)||'control');updateConnection();
-try{const {HandView}=await import('./hand.js?v=prototype1');model=new HandView($('#viewport'),{onSelect:selectFinger,onDrag:userChange});model.setPose(pose,mapping);}catch(e){$('#model-fallback').hidden=false;log('UI',`三维视图不可用：${e.message}`);}
+try{const {HandView}=await import('./hand.js?v=prototype2');model=new HandView($('#viewport'),{onSelect:selectFinger,onDrag:userChange});model.setPose(pose,mapping);}catch(e){$('#model-fallback').hidden=false;log('UI',`三维视图不可用：${e.message}`);}
 if(storageError)toast('旧配置无法读取，已加载默认 16 通道配置；可重新导入 JSON。',true);
